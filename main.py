@@ -17,7 +17,10 @@ still unnamed and unverified (CLAIM).
 
 Python 3.13 standard library only. No network, no images, no
 starter files. Writes /output/entry.png (1024x1024, <=1 MiB),
-deterministic: two runs write identical bytes.
+deterministic: two runs write identical bytes. The four graphics
+are block diagrams: the Papua toll, the world map, the US jobs
+bars and the Hormuz ships all read from blocks whose size and
+colour encode the value (darker / stronger colour = larger value).
 """
 import os
 import struct
@@ -36,6 +39,10 @@ TAN = (212, 188, 128)
 SEA = (220, 231, 226)
 SEA_DK = (178, 198, 190)
 GOLD = (201, 162, 39)
+GREEN = (46, 125, 90)
+BROWN = (170, 125, 60)
+ASIA_G = (110, 145, 125)
+OCEAN_B = (95, 115, 145)
 CREAM_TXT = (245, 237, 216)
 GREY = (120, 112, 96)
 
@@ -418,21 +425,28 @@ def draw_hero(cv):
     cv.rect(px, py, pw, ph, PAPER2)
     cv.frame(px, py, pw, ph, INK, 1)
     cv.halftone(px + 1, py + 1, pw - 2, ph - 2, (222, 208, 172), 6)
-    # New Guinea island, rough shape, dark outline behind each lobe
-    cv.ellipse(px + 150, py + 48, 130, 30, INK2)
-    cv.ellipse(px + 150, py + 48, 124, 25, TAN)
-    cv.ellipse(px + 52, py + 44, 52, 24, INK2)
-    cv.ellipse(px + 52, py + 44, 50, 22, TAN)
-    cv.ellipse(px + 252, py + 54, 62, 26, INK2)
-    cv.ellipse(px + 252, py + 54, 60, 24, TAN)
+    # Block diagram: one segmented bar, deaths by place. Width and
+    # colour both encode the toll - darker red = more dead.
+    # Wamena 39 + rest of Papua 23 = 62 in Papua; Kendari 2 = 64 all.
     cv.text(px + 12, py + 6, "PAPUA - WAMENA WORST", INK, 1)
-    cv.circle(px + 168, py + 48, 7, RED)
-    cv.circle(px + 168, py + 48, 3, CREAM_TXT)
-    cv.text(px + 182, py + 44, "WAMENA 39", RED, 1)
-    cv.text(px + 14, py + 84, "62", INK, 5)
-    cv.text(px + 108, py + 90, "DEAD IN PAPUA", INK, 1)
-    cv.text(px + 108, py + 102, "64 IN ALL, WITH KENDARI", INK, 1)
-    cv.text(px + 108, py + 114, "69 HURT  •  11,111 FLED", ORANGE, 1)
+    bx, by = px + 12, py + 20
+    segs = [("WAMENA", 39, RED, CREAM_TXT, 175),
+            ("REST OF PAPUA", 23, ORANGE, CREAM_TXT, 103),
+            ("KENDARI", 2, GOLD, INK, 34)]
+    xx = bx
+    for name, val, col, fg, wseg in segs:
+        cv.rect(xx, by, wseg, 24, col)
+        cv.frame(xx, by, wseg, 24, INK, 1)
+        cv.text(xx + wseg // 2, by + 8, str(val), fg, 1, align="c")
+        if name == "KENDARI":
+            cv.text(xx, by + 28, name, INK, 1)
+        else:
+            cv.text(xx + wseg // 2, by + 28, name, INK, 1, align="c")
+        xx += wseg
+    cv.text(px + 14, py + 66, "62", INK, 5)
+    cv.text(px + 108, py + 72, "DEAD IN PAPUA", INK, 1)
+    cv.text(px + 108, py + 84, "64 IN ALL, WITH KENDARI", INK, 1)
+    cv.text(px + 108, py + 96, "69 HURT  •  11,111 FLED", ORANGE, 1)
 
 
 def draw_timeline(cv):
@@ -454,24 +468,40 @@ def draw_timeline(cv):
 
 
 def draw_jobs_chart(cv, x, y, w, h):
-    """Honest bar chart: US payrolls Sep +3k, Oct +144k, Nov -6k (BLS)."""
-    base = y + h - 16
-    cv.hline(x, base, w, INK, 1)
-    cv.text(x, y, "US PAYROLLS, 000s", INK2, 1)
-    vals = [("SEP", 3), ("OCT", 144), ("NOV", -6)]
-    bw, gap = 34, 14
-    for i, (lab, v) in enumerate(vals):
-        bx = x + 8 + i * (bw + gap)
-        bh = max(2, abs(v) * 40 // 144)
+    """Block bar chart: US payrolls Sep +3k, Oct +144k, Nov -6k (BLS).
+    Colour encodes the sign and size: deep green = big gain,
+    pale gold = small gain, red = loss. Value labels sit inside
+    every block; the zero line is drawn 2px. (Title and baseline sit
+    2px inside the panel frame so no text is clipped by it.)"""
+    base = y + h - 22
+    cv.text(x, y + 2, "US PAYROLLS, 000s", INK2, 1)
+    # legend, top right: green = gain, red = loss
+    lx = x + w - 78
+    cv.rect(lx, y + 3, 6, 6, GREEN)
+    cv.text(lx + 9, y + 2, "GAIN", INK2, 1)
+    lx2 = lx + 40
+    cv.rect(lx2, y + 3, 6, 6, RED)
+    cv.text(lx2 + 9, y + 2, "LOSS", INK2, 1)
+    cv.hline(x, base, w, INK, 2)
+    cv.text(x + 2, base + 4, "0", INK2, 1)
+    vals = [("SEP", 3, GOLD, INK), ("OCT", 144, GREEN, CREAM_TXT),
+            ("NOV", -6, RED, CREAM_TXT)]
+    bw, gap = 56, 24
+    bx0 = x + (w - (3 * bw + 2 * gap)) // 2
+    for i, (lab, v, col, fg) in enumerate(vals):
+        bx = bx0 + i * (bw + gap)
+        bh = max(10, abs(v) * 40 // 144)
         if v >= 0:
-            cv.rect(bx, base - bh, bw, bh, ORANGE if v == 144 else INK2)
+            cv.rect(bx, base - bh, bw, bh, col)
+            cv.frame(bx, base - bh, bw, bh, INK, 1)
+            cv.text(bx + bw // 2, base - bh + 1,
+                    ("+%d" % v) if v > 0 else "0", fg, 1, align="c")
+            cv.text(bx + bw // 2, base + 4, lab, INK, 1, align="c")
         else:
-            cv.rect(bx, base, bw, bh, RED)
-        cv.text(bx + bw // 2, base + 4, lab, INK, 1, align="c")
-        # value label always above the bar (or above the axis for a fall)
-        ly = base - bh - 10 if v >= 0 else base - 10
-        cv.text(bx + bw // 2, ly,
-                ("+%d" % v) if v >= 0 else str(v), INK, 1, align="c")
+            cv.rect(bx, base, bw, bh, col)
+            cv.frame(bx, base, bw, bh, INK, 1)
+            cv.text(bx + bw // 2, base + 1, str(v), fg, 1, align="c")
+            cv.text(bx + bw // 2, base + bh + 4, lab, INK, 1, align="c")
 
 
 def draw_kyiv_flag(cv, x, y, w, h):
@@ -488,21 +518,31 @@ def draw_kyiv_flag(cv, x, y, w, h):
 
 
 def draw_hormuz_tanker(cv, x, y, w, h):
-    """A tanker on the strait, with three mine dots in the water."""
+    """Block diagram: five ship blocks in the strait - 3 hit by mines
+    (red, HIT) and 2 turned back (gold, BACK). The count reads from
+    the blocks and their colour."""
     cv.rect(x, y, w, h, SEA)
     cv.halftone(x, y, w, h, SEA_DK, 6)
-    # hull + bridge + funnel
-    cv.rect(x + 30, y + 34, 190, 16, INK)
-    cv.rect(x + 180, y + 14, 26, 20, INK)
-    cv.rect(x + 206, y + 20, 10, 14, RED)
-    cv.rect(x + 30, y + 50, 190, 4, ORANGE)
-    # waves
-    for wx in range(x + 6, x + w - 6, 26):
-        cv.hline(wx, y + 58, 16, INK2, 1)
-    # three mines
-    for mx in (x + 52, x + 128, x + 204):
-        cv.circle(mx, y + 68, 4, RED)
-        cv.circle(mx, y + 68, 1, CREAM_TXT)
+    cv.text(x + 4, y + 2, "5 SHIPS IN THE STRAIT, ONE NIGHT", INK2, 1)
+    bw, bh, gap = 52, 36, 8
+    bx0 = x + (w - (5 * bw + 4 * gap)) // 2
+    by = y + 14
+    for i in range(5):
+        bx = bx0 + i * (bw + gap)
+        hit = i < 3
+        col, fg = (RED, CREAM_TXT) if hit else (GOLD, INK)
+        cv.rect(bx, by, bw, bh, col)
+        cv.frame(bx, by, bw, bh, INK, 1)
+        # bridge
+        cv.rect(bx + 34, by + 4, 12, 10, INK if hit else INK2)
+        cv.text(bx + bw // 2, by + 16, "HIT" if hit else "BACK", fg, 1,
+                align="c")
+        # waterline
+        cv.hline(bx, by + bh - 5, bw, fg, 1)
+    cv.text(bx0 + (3 * bw + 2 * gap) // 2, by + bh + 6, "3 HIT BY MINES",
+            RED, 1, align="c")
+    cv.text(bx0 + 3 * (bw + gap) + (2 * bw + gap) // 2, by + bh + 6,
+            "2 TURNED BACK", INK, 1, align="c")
 
 
 def draw_leads(cv):
@@ -551,43 +591,58 @@ def draw_cards(cv):
         cv.hline(x, ry + 52, w, GREY, 1)
 
 
+# Tile-block world map: 26 columns x 8 rows, one tile per block.
+# Letters name the region each tile belongs to.
+TILE_MAP = [
+    ".NNNNNNNN.GG.EE.AAAAAAAAAA",
+    ".NNNNNNNNN..EEEE.AAAAAAAAAA",
+    "..NNNNNNN...EEE..AAAAAAAAA",
+    "...NNNN.....FFFFF.AAAAA...",
+    ".......SSS..FFFF....AAAA..",
+    ".......SSSS.FFFF.....OOOO.",
+    "........SSS..FFF.....OOO..",
+    "........SS................",
+]
+TILE_COL = {"N": TAN, "G": TAN, "S": GOLD, "E": ORANGE,
+            "F": BROWN, "A": ASIA_G, "O": OCEAN_B}
+
+
 def draw_map(cv, x, y, w, h):
-    """A rough world map: sea, tan land blobs, 14 orange pins."""
+    """A tile-block world map: each continent a colour (N America tan,
+    S America gold, Europe orange, Africa brown, Asia green,
+    Oceania blue), 14 orange pins with dark rings on top."""
     cv.rect(x, y, w, h, SEA)
     cv.frame(x, y, w, h, INK, 1)
-
-    def ll(lon, lat):
-        return (x + int((lon + 180) / 360 * w),
-                y + int((75 - lat) / 130 * h))
-
-    def blob(lon, lat, rx, ry):
-        cx, cy = ll(lon, lat)
-        cv.ellipse(cx, cy, rx + 2, ry + 2, INK2)
-        cv.ellipse(cx, cy, rx, ry, TAN)
-
-    blob(-100, 48, 66, 30)   # North America
-    blob(-42, 74, 15, 8)     # Greenland
-    blob(-60, -15, 32, 46)   # South America
-    blob(15, 52, 24, 16)     # Europe
-    blob(20, 2, 38, 46)      # Africa
-    blob(90, 50, 74, 32)     # Asia
-    blob(105, 10, 28, 13)    # SE Asia
-    blob(134, -25, 32, 17)   # Australia
-    blob(-95, 32, 30, 14)    # Mexico / Central America
-    blob(78, 22, 22, 20)     # India
-    blob(25, -22, 24, 22)    # Southern Africa
-    # pins
+    cols, rows, step, tile = 26, 8, 19, 17
+    ox = x + (w - cols * step) // 2
+    for r, line in enumerate(TILE_MAP):
+        for c, ch in enumerate(line):
+            if ch == ".":
+                continue
+            cv.rect(ox + c * step, y + r * step, tile, tile,
+                    TILE_COL[ch])
+    # pins: dark ring so they read on any tile colour
     for label, lon, lat in PINS:
-        px, py = ll(lon, lat)
+        c = int((lon + 180) / 360 * cols)
+        r = int((75 - lat) / 130 * rows)
+        px = ox + c * step + tile // 2
+        py = y + r * step + tile // 2
+        cv.circle(px, py, 5, INK)
         cv.circle(px, py, 4, ORANGE)
         cv.circle(px, py, 2, CREAM_TXT)
-    # labels for the three lead places
+    # labels for the three lead places, on paper chips
     for label, lon, lat, dx, dy in (
             ("PAPUA", 139.5, -4.0, -52, 10),
             ("KYIV", 30.5, 50.4, 8, -12),
             ("HORMUZ", 56.5, 26.6, 8, 8)):
-        px, py = ll(lon, lat)
-        cv.text(px + dx, py + dy, label, RED, 1)
+        c = int((lon + 180) / 360 * cols)
+        r = int((75 - lat) / 130 * rows)
+        px = ox + c * step + tile // 2
+        py = y + r * step + tile // 2
+        lx, ly = px + dx, py + dy
+        tw = cv.text_w(label, 1)
+        cv.rect(lx - 2, ly - 1, tw + 4, 10, PAPER)
+        cv.text(lx, ly, label, RED, 1)
 
 
 def draw_bottom(cv):
